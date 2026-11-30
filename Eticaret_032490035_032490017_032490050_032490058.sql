@@ -1,5 +1,5 @@
 -- ============================================================================
--- Urun_Satis_Veritabani.accdb için SELECT / UPDATE / DELETE sorguları
+-- Eticaret_032490035_032490017_032490050_032490058.accdb için SELECT / UPDATE / DELETE sorguları
 -- (MS Access SQL sözdizimi: ANSI-89 modu)
 -- ============================================================================
 -- Kullanım: Oluştur > Sorgu Tasarımı > SQL Görünümü ekranına her seferinde TEK bir
