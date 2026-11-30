@@ -13,6 +13,8 @@ services:
       - "127.0.0.1:${MYSQL_PORT:-3307}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
+      # Boş veri dizininde ilk başlatmada bir kez çalışır (bkz. README).
+      - ./Eticaret.sql:/docker-entrypoint-initdb.d/01-eticaret.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
       interval: 5s
@@ -33,7 +35,7 @@ services:
         fi
         exec npm run dev -- --hostname 0.0.0.0
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:3002:3000"
     environment:
       DB_HOST: mysql
       DB_PORT: "3306"

@@ -19,6 +19,17 @@ docker compose up -d
 Başka bir makinede ilk kurulum için `.env.example` dosyasını `.env` olarak
 kopyala ve parolaları değiştir.
 
+`Eticaret.sql` içindeki tablolar, MySQL ilk kez başlatılırken (boş veri dizininde)
+otomatik oluşturulur. Veritabanı daha önce başlatıldıysa bu adım tekrar çalışmaz;
+şemayı elle yüklemek için:
+
+```powershell
+docker compose exec -T mysql sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' < Eticaret.sql
+```
+
+Şemayı sıfırdan kurmak için `docker compose down -v` ile verileri silip yeniden
+başlatın.
+
 Next.js konteynerinde MySQL adresi `mysql:3306` olur. `DB_HOST`, `DB_PORT`,
 `DB_NAME`, `DB_USER`, `DB_PASSWORD` ortam değişkenleri hazırdır. Veritabanı
 sürücüsü, ORM ve uygulama bağlantı kodu eklenmemiştir.
