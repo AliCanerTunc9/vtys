@@ -27,7 +27,7 @@ export async function PUT(request: Request, ctx: Context) {
   });
 }
 
-/** DELETE /api/products/:id — 409 if the product appears on an invoice. */
+/** DELETE /api/products/:id — also removes its satar and satin_alir rows (ON DELETE CASCADE). */
 export async function DELETE(_request: Request, ctx: Context) {
   return handle(async () => {
     await deleteProduct(parseId((await ctx.params).id, "Ürün"));

@@ -61,8 +61,8 @@ CREATE TABLE satar (
     sirket_no BIGINT UNSIGNED NOT NULL,
     urun_no BIGINT UNSIGNED NOT NULL,
     PRIMARY KEY (sirket_no, urun_no),
-    CONSTRAINT fk_satar_sirket FOREIGN KEY (sirket_no) REFERENCES sirket (sirket_no),
-    CONSTRAINT fk_satar_urun FOREIGN KEY (urun_no) REFERENCES urun (urun_no)
+    CONSTRAINT fk_satar_sirket FOREIGN KEY (sirket_no) REFERENCES sirket (sirket_no) ON DELETE CASCADE,
+    CONSTRAINT fk_satar_urun FOREIGN KEY (urun_no) REFERENCES urun (urun_no) ON DELETE CASCADE
 );
 
 
@@ -71,9 +71,9 @@ CREATE TABLE satin_alir (
     kimlik_no VARCHAR(32) NOT NULL,
     fatura_no BIGINT UNSIGNED NOT NULL,
     PRIMARY KEY (urun_no, kimlik_no),
-    CONSTRAINT fk_satin_alir_urun FOREIGN KEY (urun_no) REFERENCES urun (urun_no),
-    CONSTRAINT fk_satin_alir_musteri FOREIGN KEY (kimlik_no) REFERENCES musteri (kimlik_no),
-    CONSTRAINT fk_satin_alir_fatura FOREIGN KEY (fatura_no) REFERENCES fatura (fatura_no)
+    CONSTRAINT fk_satin_alir_urun FOREIGN KEY (urun_no) REFERENCES urun (urun_no) ON DELETE CASCADE,
+    CONSTRAINT fk_satin_alir_musteri FOREIGN KEY (kimlik_no) REFERENCES musteri (kimlik_no) ON DELETE CASCADE,
+    CONSTRAINT fk_satin_alir_fatura FOREIGN KEY (fatura_no) REFERENCES fatura (fatura_no) ON DELETE CASCADE
 );
 
 -- ----------------------------------------------------------------------------
@@ -248,11 +248,12 @@ WHERE urun_no NOT IN (SELECT urun_no FROM SATIN_ALIR)
 
 
 -- ----------------------------------------------------------------------------
--- REFERANS BÜTÜNLÜĞÜ DENEMESİ (hata vermesi beklenir)
+-- REFERANS BÜTÜNLÜĞÜ / ON DELETE CASCADE DENEMESİ
 -- ----------------------------------------------------------------------------
 
--- Bu müşterinin SATIN_ALIR tablosunda satın alma kaydı olduğu için Access silmeye
--- izin vermez ("...ilişkili kayıtlar nedeniyle silinemiyor" benzeri bir uyarı verir).
+-- İlişkiler "İlgili Kayıtları Art Arda Sil" (ON DELETE CASCADE) ile tanımlıdır:
+-- bu müşteri silinince SATIN_ALIR ve MUSTERI_TELEFON tablolarındaki kayıtları da
+-- otomatik silinir; FATURA kayıtları kalır.
 DELETE FROM MUSTERI
 WHERE kimlik_no = '12345678901';
 */

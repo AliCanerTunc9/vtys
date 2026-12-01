@@ -77,7 +77,7 @@ async function ProductTable() {
                   </Link>
                   <DeleteButton
                     action={deleteProduct.bind(null, p.urunNo)}
-                    confirmText={`"${p.marka} ${p.model}" silinsin mi?`}
+                    confirmText={`"${p.marka} ${p.model}" silinsin mi? Satıcı eşleşmeleri ve satın alma kayıtları da silinir.`}
                   />
                 </div>
               </td>

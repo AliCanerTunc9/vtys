@@ -28,7 +28,7 @@ export async function PUT(request: Request, ctx: Context) {
   });
 }
 
-/** DELETE /api/companies/:id — 409 if the company still sells products. */
+/** DELETE /api/companies/:id — also removes its phones, satar rows and the products no other company sells. */
 export async function DELETE(_request: Request, ctx: Context) {
   return handle(async () => {
     await deleteCompany(parseId((await ctx.params).id, "Şirket"));

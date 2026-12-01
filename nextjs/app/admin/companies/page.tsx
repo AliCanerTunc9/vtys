@@ -69,7 +69,7 @@ async function CompanyTable() {
                   </Link>
                   <DeleteButton
                     action={deleteCompany.bind(null, c.sirketNo)}
-                    confirmText={`"${c.ad}" silinsin mi?`}
+                    confirmText={`"${c.ad}" silinsin mi? Telefonları silinir; yalnızca bu şirketin sattığı ürünler de silinir.`}
                   />
                 </div>
               </td>

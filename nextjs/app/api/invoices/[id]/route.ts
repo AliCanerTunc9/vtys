@@ -1,5 +1,6 @@
-import { ApiError, handle, json, parseId, refreshSite } from "@/lib/api";
-import { deleteInvoice, getInvoice } from "@/lib/data";
+import { ApiError, handle, json, parseId, readBody, refreshSite, valid } from "@/lib/api";
+import { deleteInvoice, getInvoice, updateInvoice } from "@/lib/data";
+import { validateInvoiceUpdate } from "@/lib/validation";
 
 type Context = RouteContext<"/api/invoices/[id]">;
 
@@ -13,11 +14,24 @@ export async function GET(_request: Request, ctx: Context) {
 }
 
 /**
+ * PUT /api/invoices/:id — change an invoice's date, amount and products.
+ * Body: { tarih: "YYYY-MM-DD", tutar, urunler: [urunNo, ...] }
+ * urunler replaces the product list (satin_alir): added products lower stock,
+ * removed ones put it back. The customer stays the same and tutar is saved
+ * as given. 409 if a product is out of stock or the customer already bought it.
+ */
+export async function PUT(request: Request, ctx: Context) {
+  return handle(async () => {
+    const faturaNo = parseId((await ctx.params).id, "Fatura");
+    await updateInvoice(faturaNo, valid(validateInvoiceUpdate(await readBody(request))));
+    refreshSite();
+    return json(await getInvoice(faturaNo));
+  });
+}
+
+/**
  * DELETE /api/invoices/:id — cancel an invoice: removes its satin_alir rows,
  * returns the stock and deletes the fatura row.
- *
- * There is no PUT: the amount (tutar) is calculated from the products when
- * the invoice is created, so to change an order, delete it and create a new one.
  */
 export async function DELETE(_request: Request, ctx: Context) {
   return handle(async () => {

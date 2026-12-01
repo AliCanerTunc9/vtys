@@ -31,11 +31,19 @@ async function InvoiceDetail({ params }: { params: PageProps<"/admin/invoices/[i
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">
-          Fatura <span className="font-mono">#{invoice.faturaNo}</span>
-        </h1>
-        <p className="mt-1 text-sm text-zinc-500">{formatDate(invoice.tarih)}</p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold">
+            Fatura <span className="font-mono">#{invoice.faturaNo}</span>
+          </h1>
+          <p className="mt-1 text-sm text-zinc-500">{formatDate(invoice.tarih)}</p>
+        </div>
+        <Link
+          href={`/admin/invoices/${invoice.faturaNo}/edit`}
+          className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700"
+        >
+          Düzenle
+        </Link>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_300px]">

@@ -1,4 +1,4 @@
-import type { CompanyInput, ProductInput } from "./data";
+import type { CompanyInput, InvoiceUpdate, ProductInput } from "./data";
 import type { Customer } from "./types";
 
 // Input checks shared by the site's forms (lib/actions.ts) and the REST API
@@ -149,15 +149,42 @@ export function validateCustomer(raw: Raw, { requireAll = false } = {}): Result<
 
 // ---------- satin alma (fatura + satin_alir) ----------
 
-export function validateProductList(value: unknown): Result<number[]> {
+export function validateProductList(value: unknown, emptyMessage = "Sepetiniz boş."): Result<number[]> {
   if (!Array.isArray(value)) return fail("urunler, ürün numaralarından oluşan bir dizi olmalı.");
   const ids = value.map(Number);
   if (ids.some((n) => !Number.isInteger(n) || n < 1)) {
     return fail("urunler yalnızca geçerli ürün numaraları içermeli.");
   }
-  if (ids.length === 0) return fail("Sepetiniz boş.");
+  if (ids.length === 0) return fail(emptyMessage);
   if (new Set(ids).size !== ids.length) {
     return fail("Bir ürün aynı faturada yalnızca bir kez yer alabilir.");
   }
   return { ok: true, value: ids };
+}
+
+// ---------- fatura (yönetim paneli) ----------
+
+/** Customer and products of an invoice created from the admin panel. */
+export function validateAdminInvoice(raw: Raw): Result<{ kimlikNo: string; urunNolar: number[] }> {
+  const kimlikNo = str(raw, "kimlikNo");
+  if (!kimlikNo) return fail("Müşteri seçin.");
+  const urunler = validateProductList(raw.urunler, "En az bir ürün seçin.");
+  if (!urunler.ok) return urunler;
+  return { ok: true, value: { kimlikNo, urunNolar: urunler.value } };
+}
+
+/** Date, amount and products of an edited invoice. */
+export function validateInvoiceUpdate(raw: Raw): Result<InvoiceUpdate> {
+  const tarih = str(raw, "tarih");
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(tarih) ? new Date(`${tarih}T00:00:00Z`) : undefined;
+  if (!date || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== tarih) {
+    return fail("Tarih YYYY-AA-GG biçiminde geçerli bir tarih olmalı.");
+  }
+  const tutar = num(raw, "tutar");
+  if (!Number.isFinite(tutar) || tutar < 0 || tutar >= 1e10) {
+    return fail("Tutar 0 veya daha büyük bir sayı olmalı.");
+  }
+  const urunler = validateProductList(raw.urunler, "Faturada en az bir ürün olmalı.");
+  if (!urunler.ok) return urunler;
+  return { ok: true, value: { tarih, tutar: Math.round(tutar * 100) / 100, urunNolar: urunler.value } };
 }

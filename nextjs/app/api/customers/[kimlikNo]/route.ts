@@ -29,7 +29,7 @@ export async function PUT(request: Request, ctx: Context) {
   });
 }
 
-/** DELETE /api/customers/:kimlikNo — 409 if the customer has purchases. */
+/** DELETE /api/customers/:kimlikNo — also removes their phones and satin_alir rows (ON DELETE CASCADE). */
 export async function DELETE(_request: Request, ctx: Context) {
   return handle(async () => {
     await deleteCustomer((await ctx.params).kimlikNo);

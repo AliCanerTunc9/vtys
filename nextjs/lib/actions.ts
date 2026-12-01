@@ -5,8 +5,10 @@ import { redirect } from "next/navigation";
 import * as data from "./data";
 import type { FormState } from "./types";
 import {
+  validateAdminInvoice,
   validateCompany,
   validateCustomer,
+  validateInvoiceUpdate,
   validateProduct,
   validateProductList,
 } from "./validation";
@@ -40,6 +42,7 @@ function formObject(formData: FormData): Record<string, unknown> {
     ...Object.fromEntries(formData),
     saticilar: formData.getAll("saticilar"),
     telefonlar: formData.getAll("telefonlar").filter((v) => typeof v === "string"),
+    urunler: formData.getAll("urunler"),
   };
 }
 
@@ -118,6 +121,90 @@ export async function updateCompany(
 export async function deleteCompany(sirketNo: number): Promise<FormState> {
   try {
     await data.deleteCompany(sirketNo);
+  } catch (e) {
+    return { error: userMessage(e) };
+  }
+  revalidatePath("/", "layout");
+  return {};
+}
+
+// ---------- Admin: customers (musteri, musteri_telefon) ----------
+
+export async function createCustomer(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = validateCustomer(formObject(formData));
+  if (!result.ok) return { error: result.error, values: fieldValues(formData) };
+  try {
+    await data.insertCustomer(result.value);
+  } catch (e) {
+    return { error: userMessage(e), values: fieldValues(formData) };
+  }
+  revalidatePath("/", "layout");
+  redirect("/admin/customers");
+}
+
+export async function updateCustomer(
+  kimlikNo: string,
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  // kimlikNo is the primary key: it comes from the URL, not from the form.
+  const result = validateCustomer({ ...formObject(formData), kimlikNo });
+  if (!result.ok) return { error: result.error, values: fieldValues(formData) };
+  try {
+    await data.updateCustomer(kimlikNo, result.value);
+  } catch (e) {
+    return { error: userMessage(e), values: fieldValues(formData) };
+  }
+  revalidatePath("/", "layout");
+  redirect("/admin/customers");
+}
+
+export async function deleteCustomer(kimlikNo: string): Promise<FormState> {
+  try {
+    await data.deleteCustomer(kimlikNo);
+  } catch (e) {
+    return { error: userMessage(e) };
+  }
+  revalidatePath("/", "layout");
+  return {};
+}
+
+// ---------- Admin: invoices (fatura, satin_alir) ----------
+
+export async function createInvoice(_prev: FormState, formData: FormData): Promise<FormState> {
+  const fail = (error: string): FormState => ({ error, values: fieldValues(formData) });
+  const result = validateAdminInvoice(formObject(formData));
+  if (!result.ok) return fail(result.error);
+  try {
+    const customer = await data.getCustomer(result.value.kimlikNo);
+    if (!customer) return fail("Müşteri bulunamadı.");
+    await data.createPurchase(customer, result.value.urunNolar);
+  } catch (e) {
+    return fail(userMessage(e));
+  }
+  revalidatePath("/", "layout");
+  redirect("/admin/invoices");
+}
+
+export async function updateInvoice(
+  faturaNo: number,
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const result = validateInvoiceUpdate(formObject(formData));
+  if (!result.ok) return { error: result.error, values: fieldValues(formData) };
+  try {
+    await data.updateInvoice(faturaNo, result.value);
+  } catch (e) {
+    return { error: userMessage(e), values: fieldValues(formData) };
+  }
+  revalidatePath("/", "layout");
+  redirect(`/admin/invoices/${faturaNo}`);
+}
+
+export async function deleteInvoice(faturaNo: number): Promise<FormState> {
+  try {
+    await data.deleteInvoice(faturaNo);
   } catch (e) {
     return { error: userMessage(e) };
   }

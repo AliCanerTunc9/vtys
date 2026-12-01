@@ -186,19 +186,10 @@ export async function updateProduct(
   });
 }
 
+/** satar and satin_alir rows of the product are removed by ON DELETE CASCADE. */
 export async function deleteProduct(urunNo: number): Promise<void> {
-  await transaction(async (conn) => {
-    const [sold] = await conn.query<Row<{ n: number }>[]>(
-      "SELECT COUNT(*) AS n FROM satin_alir WHERE urun_no = ?",
-      [urunNo],
-    );
-    if (sold[0].n > 0) {
-      throw new DataError("Bu ürün satın alınmış, faturalarda kullanıldığı için silinemez.");
-    }
-    await conn.query("DELETE FROM satar WHERE urun_no = ?", [urunNo]);
-    const [result] = await conn.query<ResultSetHeader>("DELETE FROM urun WHERE urun_no = ?", [urunNo]);
-    if (result.affectedRows === 0) throw notFound("Ürün");
-  });
+  const [result] = await pool().query<ResultSetHeader>("DELETE FROM urun WHERE urun_no = ?", [urunNo]);
+  if (result.affectedRows === 0) throw notFound("Ürün");
 }
 
 // ---------- Companies (sirket) ----------
@@ -245,18 +236,25 @@ export async function updateCompany(sirketNo: number, input: CompanyInput): Prom
   });
 }
 
+/**
+ * Deletes a company. Its phones and satar rows go via ON DELETE CASCADE; products
+ * left without any seller are deleted too (a product sold by another company stays).
+ */
 export async function deleteCompany(sirketNo: number): Promise<void> {
-  const [rows] = await pool().query<Row<{ n: number }>[]>(
-    "SELECT COUNT(*) AS n FROM satar WHERE sirket_no = ?",
-    [sirketNo],
-  );
-  if (rows[0].n > 0) {
-    throw new DataError(
-      `Bu şirket ${rows[0].n} ürünün satıcısı. Silmeden önce ürünlerden satıcı olarak kaldırın.`,
+  await transaction(async (conn) => {
+    const [products] = await conn.query<Row<{ urun_no: number }>[]>(
+      "SELECT urun_no FROM satar WHERE sirket_no = ?",
+      [sirketNo],
     );
-  }
-  const [result] = await pool().query<ResultSetHeader>("DELETE FROM sirket WHERE sirket_no = ?", [sirketNo]);
-  if (result.affectedRows === 0) throw notFound("Şirket");
+    const [result] = await conn.query<ResultSetHeader>("DELETE FROM sirket WHERE sirket_no = ?", [sirketNo]);
+    if (result.affectedRows === 0) throw notFound("Şirket");
+    if (products.length) {
+      await conn.query(
+        "DELETE FROM urun WHERE urun_no IN (?) AND NOT EXISTS (SELECT 1 FROM satar WHERE satar.urun_no = urun.urun_no)",
+        [products.map((r) => r.urun_no)],
+      );
+    }
+  });
 }
 
 // ---------- Customers (musteri) ----------
@@ -327,14 +325,8 @@ export async function updateCustomer(
   });
 }
 
+/** musteri_telefon and satin_alir rows of the customer are removed by ON DELETE CASCADE. */
 export async function deleteCustomer(kimlikNo: string): Promise<void> {
-  const [rows] = await pool().query<Row<{ n: number }>[]>(
-    "SELECT COUNT(*) AS n FROM satin_alir WHERE kimlik_no = ?",
-    [kimlikNo],
-  );
-  if (rows[0].n > 0) {
-    throw new DataError("Bu müşterinin satın alımları var, önce faturalarını silin.");
-  }
   const [result] = await pool().query<ResultSetHeader>("DELETE FROM musteri WHERE kimlik_no = ?", [kimlikNo]);
   if (result.affectedRows === 0) throw notFound("Müşteri");
 }
@@ -448,6 +440,74 @@ export async function createPurchase(customer: Customer, urunNolar: number[]): P
     ]);
     await conn.query("UPDATE urun SET stok_miktari = stok_miktari - 1 WHERE urun_no IN (?)", [ids]);
     return invoice.insertId;
+  });
+}
+
+export type InvoiceUpdate = { tarih: string; tutar: number; urunNolar: number[] };
+
+/**
+ * Updates an invoice: its date and amount (fatura) and its products
+ * (satin_alir). Products added to the invoice lower stock by one, removed
+ * ones put it back. The customer stays the same. The amount is saved as given,
+ * so it is not recalculated from today's prices.
+ */
+export async function updateInvoice(faturaNo: number, input: InvoiceUpdate): Promise<void> {
+  const ids = [...new Set(input.urunNolar)];
+  if (ids.length === 0) throw new DataError("Faturada en az bir ürün olmalı.", 400);
+
+  await transaction(async (conn) => {
+    const [invoice] = await conn.query<Row<{ n: number }>[]>(
+      "SELECT fatura_no AS n FROM fatura WHERE fatura_no = ? FOR UPDATE",
+      [faturaNo],
+    );
+    if (invoice.length === 0) throw notFound("Fatura");
+
+    const [current] = await conn.query<Row<{ urunNo: number; kimlikNo: string }>[]>(
+      "SELECT urun_no AS urunNo, kimlik_no AS kimlikNo FROM satin_alir WHERE fatura_no = ? FOR UPDATE",
+      [faturaNo],
+    );
+    if (current.length === 0) {
+      throw new DataError("Bu faturaya bağlı müşteri yok; ürünler değiştirilemez.");
+    }
+    const kimlikNo = current[0].kimlikNo;
+    const old = new Set(current.map((r) => r.urunNo));
+    const added = ids.filter((id) => !old.has(id));
+    const removed = [...old].filter((id) => !ids.includes(id));
+
+    if (added.length) {
+      const [products] = await conn.query<Row<Product>[]>(
+        `SELECT ${PRODUCT_COLUMNS} FROM urun u WHERE u.urun_no IN (?) FOR UPDATE`,
+        [added],
+      );
+      if (products.length !== added.length) throw new DataError("Seçilen bir ürün bulunamadı.", 400);
+      const outOfStock = products.filter((p) => p.stokMiktari < 1);
+      if (outOfStock.length) {
+        throw new DataError(`Stokta kalmayan ürün: ${outOfStock.map((p) => `${p.marka} ${p.model}`).join(", ")}`);
+      }
+      const [bought] = await conn.query<Row<{ urunNo: number }>[]>(
+        "SELECT urun_no AS urunNo FROM satin_alir WHERE kimlik_no = ? AND urun_no IN (?)",
+        [kimlikNo, added],
+      );
+      if (bought.length) {
+        const names = products
+          .filter((p) => bought.some((b) => b.urunNo === p.urunNo))
+          .map((p) => `${p.marka} ${p.model}`);
+        throw new DataError(`Müşteri bu ürünleri başka bir faturada zaten satın almış: ${names.join(", ")}.`);
+      }
+      await conn.query("INSERT INTO satin_alir (urun_no, kimlik_no, fatura_no) VALUES ?", [
+        added.map((id) => [id, kimlikNo, faturaNo]),
+      ]);
+      await conn.query("UPDATE urun SET stok_miktari = stok_miktari - 1 WHERE urun_no IN (?)", [added]);
+    }
+    if (removed.length) {
+      await conn.query("DELETE FROM satin_alir WHERE fatura_no = ? AND urun_no IN (?)", [faturaNo, removed]);
+      await conn.query("UPDATE urun SET stok_miktari = stok_miktari + 1 WHERE urun_no IN (?)", [removed]);
+    }
+    await conn.query("UPDATE fatura SET tutar = ?, tarih = ? WHERE fatura_no = ?", [
+      input.tutar,
+      input.tarih,
+      faturaNo,
+    ]);
   });
 }
 
