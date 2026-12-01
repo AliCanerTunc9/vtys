@@ -19,12 +19,12 @@ docker compose up -d
 Başka bir makinede ilk kurulum için `.env.example` dosyasını `.env` olarak
 kopyala ve parolaları değiştir.
 
-`Eticaret.sql` içindeki tablolar, MySQL ilk kez başlatılırken (boş veri dizininde)
+`Eticaret_032490035_032490017_032490050_032490058.sql` içindeki tablolar, MySQL ilk kez başlatılırken (boş veri dizininde)
 otomatik oluşturulur. Veritabanı daha önce başlatıldıysa bu adım tekrar çalışmaz;
 şemayı elle yüklemek için:
 
 ```powershell
-docker compose exec -T mysql sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' < Eticaret.sql
+docker compose exec -T mysql sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' < Eticaret_032490035_032490017_032490050_032490058.sql
 ```
 
 Şemayı sıfırdan kurmak için `docker compose down -v` ile verileri silip yeniden
