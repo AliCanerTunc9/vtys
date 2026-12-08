@@ -40,11 +40,11 @@ CREATE TABLE musteri (
     PRIMARY KEY (kimlik_no)
 );
 
--- Çok değerli nitelik: bir müşterinin birden fazla telefon numarası olabilir.
+-- 1:1 ilişki: bir müşterinin en fazla bir telefon numarası olur (kimlik_no birincil anahtardır).
 CREATE TABLE musteri_telefon (
     kimlik_no VARCHAR(32) NOT NULL,
     telefon_no VARCHAR(32) NOT NULL,
-    PRIMARY KEY (kimlik_no, telefon_no),
+    PRIMARY KEY (kimlik_no),
     CONSTRAINT fk_musteri_telefon_musteri FOREIGN KEY (kimlik_no) REFERENCES musteri (kimlik_no) ON DELETE CASCADE
 );
 
@@ -109,7 +109,6 @@ INSERT INTO musteri (kimlik_no, ad, adres) VALUES
 
 INSERT INTO musteri_telefon (kimlik_no, telefon_no) VALUES
     ('12345678901', '0532 111 22 33'),
-    ('12345678901', '0224 555 66 77'),
     ('23456789012', '0533 222 33 44'),
     ('34567890123', '0541 333 44 55'),
     ('45678901234', '0505 444 55 66');
@@ -160,7 +159,6 @@ INSERT INTO satin_alir (urun_no, kimlik_no, fatura_no) VALUES
 -- MySQL sürümünden farklar:
 --   * LIKE için joker karakter * işaretidir ( % değil ).
 --   * Birden fazla JOIN içeren sorgularda birleştirmeler parantez içine alınır.
---   * GROUP_CONCAT yoktur; bu yüzden S1'de her telefon ayrı satırda listelenir.
 --   * Tablo adları veritabanındaki gibi büyük harflidir.
 -- ============================================================================
 

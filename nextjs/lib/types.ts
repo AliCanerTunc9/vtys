@@ -23,12 +23,12 @@ export type Company = {
   telefonlar: string[];
 };
 
-/** Table `musteri`, with its phone numbers from `musteri_telefon`. */
+/** Table `musteri`, with its phone number (1:1) from `musteri_telefon`. */
 export type Customer = {
   kimlikNo: string;
   ad: string;
   adres: string | null;
-  telefonlar: string[];
+  telefon: string | null;
 };
 
 /** Table `fatura`. `tarih` is a DATE, returned as "YYYY-MM-DD". */

@@ -2,17 +2,16 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { PhoneListInput } from "@/components/phone-list-input";
+import { PhoneInput } from "@/components/phone-input";
 import { SubmitButton } from "@/components/submit-button";
 import { FormError, inputClass, labelClass } from "@/components/ui";
-import { multiValue, type Customer, type FormState } from "@/lib/types";
+import type { Customer, FormState } from "@/lib/types";
 
 type Action = (prev: FormState, formData: FormData) => Promise<FormState>;
 
 export function CustomerForm({ action, customer }: { action: Action; customer?: Customer }) {
   const [state, formAction] = useActionState(action, {});
-  const value = (key: "kimlikNo" | "ad" | "adres") => state.values?.[key] ?? customer?.[key] ?? "";
-  const phones = multiValue(state.values, "telefonlar") ?? customer?.telefonlar ?? [];
+  const value = (key: "kimlikNo" | "ad" | "adres" | "telefon") => state.values?.[key] ?? customer?.[key] ?? "";
 
   return (
     <form action={formAction} className="max-w-xl space-y-5 rounded-xl border border-zinc-200 bg-white p-6">
@@ -49,7 +48,7 @@ export function CustomerForm({ action, customer }: { action: Action; customer?: 
         </label>
         <textarea id="adres" name="adres" rows={2} maxLength={255} defaultValue={value("adres")} className={inputClass} />
       </div>
-      <PhoneListInput key={phones.join("\n")} initial={phones} />
+      <PhoneInput defaultValue={value("telefon")} />
 
       <FormError message={state.error} />
 

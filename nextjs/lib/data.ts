@@ -43,14 +43,16 @@ const PRODUCT_COLUMNS = `
   u.teknik_ozellikler AS teknikOzellikler, u.birim_fiyati AS birimFiyati,
   u.garanti_suresi_ay AS garantiSuresiAy, u.stok_miktari AS stokMiktari`;
 
-// Phone numbers are a multivalued attribute stored in sirket_telefon and
-// musteri_telefon. They are read as a JSON array in a subquery and cleaned up
+// A company's phone numbers are a multivalued attribute stored in
+// sirket_telefon. They are read as a JSON array in a subquery and cleaned up
 // with withPhones().
 const COMPANY_COLUMNS = `s.sirket_no AS sirketNo, s.ad, s.adres,
   (SELECT JSON_ARRAYAGG(t.telefon_no) FROM sirket_telefon t WHERE t.sirket_no = s.sirket_no) AS telefonlar`;
 
+// A customer's phone is a 1:1 relation: musteri_telefon holds at most one row
+// per customer (kimlik_no is its primary key). It is NULL when there is none.
 const CUSTOMER_COLUMNS = `m.kimlik_no AS kimlikNo, m.ad, m.adres,
-  (SELECT JSON_ARRAYAGG(t.telefon_no) FROM musteri_telefon t WHERE t.kimlik_no = m.kimlik_no) AS telefonlar`;
+  (SELECT t.telefon_no FROM musteri_telefon t WHERE t.kimlik_no = m.kimlik_no) AS telefon`;
 
 /** Turns the telefonlar column (JSON array, or NULL when none) into a sorted list. */
 function withPhones<T extends { telefonlar: unknown }>(row: T): T & { telefonlar: string[] } {
@@ -60,20 +62,27 @@ function withPhones<T extends { telefonlar: unknown }>(row: T): T & { telefonlar
   return { ...row, telefonlar };
 }
 
-/** Replaces the phone list of a company or customer. */
-async function setPhones(
-  conn: PoolConnection,
-  table: "sirket_telefon" | "musteri_telefon",
-  keyColumn: "sirket_no" | "kimlik_no",
-  key: number | string,
-  telefonlar: string[],
-) {
-  await conn.query(`DELETE FROM ${table} WHERE ${keyColumn} = ?`, [key]);
+/** Replaces the phone list of a company. */
+async function setCompanyPhones(conn: PoolConnection, sirketNo: number, telefonlar: string[]) {
+  await conn.query("DELETE FROM sirket_telefon WHERE sirket_no = ?", [sirketNo]);
   if (telefonlar.length) {
-    await conn.query(`INSERT INTO ${table} (${keyColumn}, telefon_no) VALUES ?`, [
-      telefonlar.map((t) => [key, t]),
+    await conn.query("INSERT INTO sirket_telefon (sirket_no, telefon_no) VALUES ?", [
+      telefonlar.map((t) => [sirketNo, t]),
     ]);
   }
+}
+
+/** Sets the phone of a customer, or removes it when `telefon` is null. */
+async function setCustomerPhone(conn: PoolConnection, kimlikNo: string, telefon: string | null) {
+  if (telefon === null) {
+    await conn.query("DELETE FROM musteri_telefon WHERE kimlik_no = ?", [kimlikNo]);
+    return;
+  }
+  await conn.query(
+    `INSERT INTO musteri_telefon (kimlik_no, telefon_no) VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE telefon_no = VALUES(telefon_no)`,
+    [kimlikNo, telefon],
+  );
 }
 
 function escapeLike(value: string): string {
@@ -219,7 +228,7 @@ export async function insertCompany(input: CompanyInput): Promise<number> {
       "INSERT INTO sirket (ad, adres) VALUES (?, ?)",
       [input.ad, input.adres],
     );
-    await setPhones(conn, "sirket_telefon", "sirket_no", result.insertId, input.telefonlar);
+    await setCompanyPhones(conn, result.insertId, input.telefonlar);
     return result.insertId;
   });
 }
@@ -232,7 +241,7 @@ export async function updateCompany(sirketNo: number, input: CompanyInput): Prom
     );
     // affectedRows counts matched rows (see db.ts), so 0 means not found.
     if (result.affectedRows === 0) throw notFound("Şirket");
-    await setPhones(conn, "sirket_telefon", "sirket_no", sirketNo, input.telefonlar);
+    await setCompanyPhones(conn, sirketNo, input.telefonlar);
   });
 }
 
@@ -262,7 +271,7 @@ export async function deleteCompany(sirketNo: number): Promise<void> {
 export async function getCustomers(): Promise<
   (Customer & { faturaSayisi: number; urunSayisi: number; toplamHarcama: number })[]
 > {
-  const rows = await query<Customer & { faturaSayisi: number; urunSayisi: number; toplamHarcama: number }>(
+  return query<Customer & { faturaSayisi: number; urunSayisi: number; toplamHarcama: number }>(
     `SELECT ${CUSTOMER_COLUMNS},
        COUNT(DISTINCT sa.fatura_no) AS faturaSayisi,
        COUNT(sa.urun_no) AS urunSayisi,
@@ -272,7 +281,6 @@ export async function getCustomers(): Promise<
      FROM musteri m LEFT JOIN satin_alir sa ON sa.kimlik_no = m.kimlik_no
      GROUP BY m.kimlik_no ORDER BY m.ad`,
   );
-  return rows.map(withPhones);
 }
 
 export async function getCustomer(kimlikNo: string): Promise<Customer | undefined> {
@@ -280,7 +288,7 @@ export async function getCustomer(kimlikNo: string): Promise<Customer | undefine
     `SELECT ${CUSTOMER_COLUMNS} FROM musteri m WHERE m.kimlik_no = ?`,
     [kimlikNo],
   );
-  return customer && withPhones(customer);
+  return customer;
 }
 
 /** Invoices that contain at least one product bought by this customer. */
@@ -307,7 +315,7 @@ export async function insertCustomer(input: Customer): Promise<void> {
       }
       throw e;
     }
-    await setPhones(conn, "musteri_telefon", "kimlik_no", input.kimlikNo, input.telefonlar);
+    await setCustomerPhone(conn, input.kimlikNo, input.telefon);
   });
 }
 
@@ -321,7 +329,7 @@ export async function updateCustomer(
       [input.ad, input.adres, kimlikNo],
     );
     if (result.affectedRows === 0) throw notFound("Müşteri");
-    await setPhones(conn, "musteri_telefon", "kimlik_no", kimlikNo, input.telefonlar);
+    await setCustomerPhone(conn, kimlikNo, input.telefon);
   });
 }
 
@@ -372,7 +380,7 @@ export async function getInvoice(faturaNo: number): Promise<InvoiceDetail | unde
       [faturaNo],
     ),
   ]);
-  return { ...invoice, musteri: customers[0] ? withPhones(customers[0]) : null, urunler };
+  return { ...invoice, musteri: customers[0] ?? null, urunler };
 }
 
 /**
@@ -393,12 +401,10 @@ export async function createPurchase(customer: Customer, urunNolar: number[]): P
        ON DUPLICATE KEY UPDATE ad = VALUES(ad), adres = VALUES(adres)`,
       [customer.kimlikNo, customer.ad, customer.adres],
     );
-    // Phone numbers given at checkout are added to the customer's list;
-    // numbers saved earlier are kept.
-    if (customer.telefonlar.length) {
-      await conn.query("INSERT IGNORE INTO musteri_telefon (kimlik_no, telefon_no) VALUES ?", [
-        customer.telefonlar.map((t) => [customer.kimlikNo, t]),
-      ]);
+    // A customer has one phone (1:1): the number given at checkout replaces
+    // the saved one. A missing number leaves the saved one unchanged.
+    if (customer.telefon !== null) {
+      await setCustomerPhone(conn, customer.kimlikNo, customer.telefon);
     }
 
     // Lock the product rows so stock can't change until we commit.

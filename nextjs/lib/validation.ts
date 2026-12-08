@@ -90,23 +90,37 @@ export const MAX_PHONES = 10;
 const PHONE_PATTERN = /^\+?[0-9 ()-]{7,32}$/;
 
 /**
- * Checks a phone list. Accepts an array of strings (API) and ignores empty
- * entries (blank inputs in a form). Duplicates are removed, since
- * (owner, telefon_no) is the primary key.
+ * Checks a company's phone list. Accepts an array of strings (API) and ignores
+ * empty entries (blank inputs in a form). Duplicates are removed, since
+ * (sirket_no, telefon_no) is the primary key.
  */
-export function validatePhones(value: unknown, { required = false } = {}): Result<string[]> {
+export function validatePhones(value: unknown): Result<string[]> {
   if (value === undefined || value === null) value = [];
   if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) {
     return fail("telefonlar, metin olarak telefon numaralarından oluşan bir dizi olmalı.");
   }
   const phones = [...new Set(value.map((v: string) => v.trim().replace(/\s+/g, " ")).filter(Boolean))];
-  if (required && phones.length === 0) return fail("En az bir telefon numarası girin.");
   if (phones.length > MAX_PHONES) return fail(`En fazla ${MAX_PHONES} telefon numarası girilebilir.`);
   const invalid = phones.find((p) => !PHONE_PATTERN.test(p));
   if (invalid) {
     return fail(`Geçersiz telefon numarası: "${invalid}". Yalnızca rakam, boşluk, +, - ve parantez kullanın (7–32 karakter).`);
   }
   return { ok: true, value: phones };
+}
+
+/**
+ * Checks a customer's phone number. A customer has at most one (1:1), so it
+ * is a single string; an empty value means "no phone" (null).
+ */
+export function validatePhone(value: unknown, { required = false } = {}): Result<string | null> {
+  if (value === undefined || value === null) value = "";
+  if (typeof value !== "string") return fail("telefon, metin olarak tek bir telefon numarası olmalı.");
+  const phone = value.trim().replace(/\s+/g, " ");
+  if (!phone) return required ? fail("Telefon numarası girin.") : { ok: true, value: null };
+  if (!PHONE_PATTERN.test(phone)) {
+    return fail(`Geçersiz telefon numarası: "${phone}". Yalnızca rakam, boşluk, +, - ve parantez kullanın (7–32 karakter).`);
+  }
+  return { ok: true, value: phone };
 }
 
 // ---------- sirket ----------
@@ -129,7 +143,7 @@ export function validateKimlikNo(kimlikNo: string): string | undefined {
 }
 
 /**
- * Checks a customer. At checkout the address and at least one phone number
+ * Checks a customer. At checkout the address and the phone number
  * are required (`requireAll`); the API allows leaving them empty.
  */
 export function validateCustomer(raw: Raw, { requireAll = false } = {}): Result<Customer> {
@@ -142,9 +156,9 @@ export function validateCustomer(raw: Raw, { requireAll = false } = {}): Result<
   }
   const error = validateKimlikNo(kimlikNo) || tooLong(ad, 150, "Ad soyad") || tooLong(adres, 255, "Adres");
   if (error) return fail(error);
-  const telefonlar = validatePhones(raw.telefonlar, { required: requireAll });
-  if (!telefonlar.ok) return telefonlar;
-  return { ok: true, value: { kimlikNo, ad, adres, telefonlar: telefonlar.value } };
+  const telefon = validatePhone(raw.telefon, { required: requireAll });
+  if (!telefon.ok) return telefon;
+  return { ok: true, value: { kimlikNo, ad, adres, telefon: telefon.value } };
 }
 
 // ---------- satin alma (fatura + satin_alir) ----------

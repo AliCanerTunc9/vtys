@@ -17,19 +17,19 @@ export async function GET(_request: Request, ctx: Context) {
 /**
  * PUT /api/customers/:kimlikNo — replace a customer's name and contact
  * details. kimlikNo is the primary key and can't be changed.
- * Body: { ad, adres?, telefonlar?: string[] } — telefonlar replaces the phone list.
+ * Body: { ad, adres?, telefon?: string | null } — telefon replaces the phone number (null or "" removes it).
  */
 export async function PUT(request: Request, ctx: Context) {
   return handle(async () => {
     const { kimlikNo } = await ctx.params;
-    const { ad, adres, telefonlar } = valid(validateCustomer({ ...(await readBody(request)), kimlikNo }));
-    await updateCustomer(kimlikNo, { ad, adres, telefonlar });
+    const { ad, adres, telefon } = valid(validateCustomer({ ...(await readBody(request)), kimlikNo }));
+    await updateCustomer(kimlikNo, { ad, adres, telefon });
     refreshSite();
     return json(await getCustomer(kimlikNo));
   });
 }
 
-/** DELETE /api/customers/:kimlikNo — also removes their phones and satin_alir rows (ON DELETE CASCADE). */
+/** DELETE /api/customers/:kimlikNo — also removes their phone and satin_alir rows (ON DELETE CASCADE). */
 export async function DELETE(_request: Request, ctx: Context) {
   return handle(async () => {
     await deleteCustomer((await ctx.params).kimlikNo);

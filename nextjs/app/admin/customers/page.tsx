@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { DeleteButton } from "@/components/admin/delete-button";
 import { cardClass, PageHeader, tableClass, tdClass, thClass } from "@/components/admin/page-header";
-import { PhoneList } from "@/components/phone-list";
+import { Phone } from "@/components/phone";
 import { EmptyState, TableSkeleton } from "@/components/ui";
 import { deleteCustomer } from "@/lib/actions";
 import { getCustomers } from "@/lib/data";
@@ -57,7 +57,7 @@ async function CustomerTable() {
               <td className={`${tdClass} font-mono text-zinc-500`}>{c.kimlikNo}</td>
               <td className={`${tdClass} font-medium`}>{c.ad}</td>
               <td className={tdClass}>
-                <PhoneList phones={c.telefonlar} />
+                <Phone phone={c.telefon} />
               </td>
               <td className={`${tdClass} text-zinc-600`}>{c.adres ?? "—"}</td>
               <td className={`${tdClass} text-right`}>{c.faturaSayisi}</td>
@@ -70,7 +70,7 @@ async function CustomerTable() {
                   </Link>
                   <DeleteButton
                     action={deleteCustomer.bind(null, c.kimlikNo)}
-                    confirmText={`"${c.ad}" silinsin mi? Telefonları ve satın alma kayıtları da silinir.`}
+                    confirmText={`"${c.ad}" silinsin mi? Telefonu ve satın alma kayıtları da silinir.`}
                   />
                 </div>
               </td>
